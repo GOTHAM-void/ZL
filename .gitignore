@@ -1,0 +1,44 @@
+# Environment & Secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+*service-account*.json
+*.pem
+*.key
+
+# Dependencies & Build Outputs
+node_modules/
+dist/
+build/
+.vite/
+.cache/
+.parcel-cache/
+
+# Firebase & Local Emulators
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+emulator-data/
+
+# Logs, Backups & Local Patient Data Dumps
+*.log
+*.sqlite
+*.db
+*backup*.json
+*patient-export*.json
+tmp/
+temp/
+
+# Browser Profiles & OS Metadata
+.DS_Store
+Thumbs.db
+chrome-profile/
+playwright-report/
+test-results/
+
+# Release archives & staged Pages output
+*.zip
+_site/
