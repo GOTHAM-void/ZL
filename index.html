@@ -3239,49 +3239,105 @@ input[type="date"] {
   .pf-ascii-eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
+    font-weight: 500;
+    letter-spacing: 0.22em;
     text-transform: uppercase;
     color: #1E4D40;
+    margin-bottom: 14px;
   }
   body.matte-black-theme .pf-ascii-eyebrow {
     color: #7CC4A8 !important;
   }
-  .pf-ascii-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: currentColor;
+  .pf-swiss-lockup {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 2.2vw, 26px);
+    margin: 0 0 14px !important;
+    line-height: 1 !important;
+    user-select: none;
   }
-  .pf-ascii-wordmark {
-    font-family: 'Playfair Display', Georgia, serif !important;
-    font-size: clamp(42px, 6.2vw, 76px) !important;
-    font-weight: 700 !important;
-    line-height: 0.98 !important;
-    letter-spacing: -0.035em !important;
-    margin: 10px 0 8px !important;
+  .pf-swiss-word {
+    font-family: 'Sora', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-size: clamp(28px, 4.6vw, 58px) !important;
+    font-weight: 300 !important;
+    letter-spacing: 0.34em !important;
+    margin-right: -0.34em;
     color: #1C1917 !important;
   }
-  body.matte-black-theme .pf-ascii-wordmark {
+  body.matte-black-theme .pf-swiss-word {
     color: #F2EFE9 !important;
   }
-  .pf-ascii-italic {
-    font-family: 'Playfair Display', Georgia, serif !important;
-    font-style: italic !important;
-    font-size: clamp(17px, 2.2vw, 25px) !important;
-    font-weight: 500 !important;
-    color: #1E4D40 !important;
-    margin: 0 0 10px !important;
+  .pf-swiss-tm {
+    position: relative;
+    top: 2px;
+    font-family: 'Sora', -apple-system, sans-serif;
+    font-size: clamp(9px, 0.95vw, 11.5px);
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    color: #57534E;
+    align-self: flex-start;
+    margin-left: -14px;
+    line-height: 1;
   }
-  body.matte-black-theme .pf-ascii-italic {
-    color: #7CC4A8 !important;
+  body.matte-black-theme .pf-swiss-tm {
+    color: #A8A29E !important;
+  }
+  .pf-ecg-bridge {
+    width: clamp(64px, 9.5vw, 126px);
+    height: clamp(28px, 4vw, 48px);
+    overflow: visible;
+    flex-shrink: 0;
+  }
+  .pf-ecg-base {
+    fill: none;
+    stroke: #1E4D40;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.9;
+    transition: stroke 220ms ease, filter 260ms ease;
+  }
+  body.matte-black-theme .pf-ecg-base {
+    stroke: #7CC4A8;
+  }
+  .pf-ecg-pulse {
+    fill: none;
+    stroke: #1E4D40;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 28 160;
+    stroke-dashoffset: 188;
+    opacity: 0;
+    transition: opacity 220ms ease;
+  }
+  body.matte-black-theme .pf-ecg-pulse {
+    stroke: #A7F3D0;
+  }
+  .pf-ecg-bridge.is-connected .pf-ecg-base {
+    filter: drop-shadow(0 0 6px rgba(30, 77, 64, 0.35));
+  }
+  body.matte-black-theme .pf-ecg-bridge.is-connected .pf-ecg-base {
+    filter: drop-shadow(0 0 8px rgba(124, 196, 168, 0.55));
+  }
+  .pf-ecg-bridge.is-connected .pf-ecg-pulse {
+    opacity: 1;
+    animation: pfEcgSweep 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  @keyframes pfEcgSweep {
+    0% { stroke-dashoffset: 188; }
+    100% { stroke-dashoffset: 0; }
   }
   .pf-ascii-sub {
-    font-size: 13.5px;
-    line-height: 1.55;
+    font-family: 'Sora', -apple-system, sans-serif;
+    font-size: clamp(13px, 1.35vw, 15.5px);
+    font-weight: 400;
+    letter-spacing: 0.015em;
+    line-height: 1.5;
     color: #57534E;
     max-width: 560px;
     margin: 0 auto 0;
@@ -3649,18 +3705,18 @@ input[type="date"] {
      <canvas id="pfMichelangeloAsciiCanvas" aria-hidden="true"></canvas>
 
      <div id="pfAsciiHeroCopy" class="pf-ascii-hero-copy">
-       <div class="pf-ascii-eyebrow">
-         <span class="pf-ascii-dot"></span>
-         <span>PlusFlow Labs · Clinic Operating System</span>
-       </div>
-       <h1 class="pf-ascii-wordmark">
-         <span class="zeroline-laser-slash">ZERO—LINE™</span>
+       <div class="pf-ascii-eyebrow">PLUSFLOW LABS // CLINIC OS</div>
+       <h1 class="pf-swiss-lockup" aria-label="ZERO-LINE">
+         <span class="pf-swiss-word">ZERO</span>
+         <svg id="pfHeroEcgBridge" class="pf-ecg-bridge" viewBox="0 0 120 44" aria-hidden="true">
+           <path class="pf-ecg-base" d="M2 22 L44 22 L53 6 L64 38 L72 22 L118 22" />
+           <path class="pf-ecg-pulse" d="M2 22 L44 22 L53 6 L64 38 L72 22 L118 22" />
+         </svg>
+         <span class="pf-swiss-word">LINE</span>
+         <sup class="pf-swiss-tm">TM</sup>
        </h1>
-       <p class="pf-ascii-italic">
-         "Where clinical precision meets zero-wait architecture."
-       </p>
        <p class="pf-ascii-sub">
-         Scroll slowly to connect Doctor &amp; Patient — unifying Reception QR Check-In, Celsius Voice EHR, Paid-Only Pharmacy Dispatch, and a 5TB Cross-Clinic Patient Passport.
+         Clinical precision. Zero-wait architecture.
        </p>
      </div>
 
@@ -16077,6 +16133,7 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
   const copyEl = document.getElementById('pfAsciiHeroCopy');
   const hudBar = document.getElementById('pfAsciiHudBar');
   const statusPill = document.getElementById('pfAsciiStatusPill');
+  const ecgBridge = document.getElementById('pfHeroEcgBridge');
   const progressFill = document.getElementById('pfAsciiProgressFill');
   const phaseHint = document.getElementById('pfAsciiPhaseHint');
   const gate = document.getElementById('publicStorefrontGate');
@@ -16159,6 +16216,10 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
     // Update subtle telemetry HUD
     if (progressFill) progressFill.style.width = Math.round(p * 100) + '%';
     const gapPct = Math.max(0, Math.round((1 - approachT) * 100));
+    if (ecgBridge) {
+      if (p >= 0.62 && dissolveT < 0.85) ecgBridge.classList.add('is-connected');
+      else ecgBridge.classList.remove('is-connected');
+    }
     if (dissolveT > 0.35) {
       if (statusPill) { statusPill.textContent = 'SESSION READY'; statusPill.classList.add('connected'); }
       if (phaseHint) phaseHint.textContent = 'Entering ZERO—LINE™ ecosystem...';
