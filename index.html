@@ -1,6 +1,83 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* === PHASE 1: GLOBAL ERROR BOUNDARY & LOCALSTORAGE QUOTA GUARD === */
+(function () {
+  if (window.__pfPhase1GuardLoaded) return;
+  window.__pfPhase1GuardLoaded = true;
+
+  let lastErrorToastAt = 0;
+  let lastQuotaToastAt = 0;
+  window.__pfRuntimeLog = [];
+
+  function notifyStaff(msg, isQuota) {
+    const now = Date.now();
+    if (isQuota) {
+      if (now - lastQuotaToastAt < 10000) return;
+      lastQuotaToastAt = now;
+    } else {
+      if (now - lastErrorToastAt < 6000) return;
+      lastErrorToastAt = now;
+    }
+    if (typeof window.showToast === "function") {
+      try { window.showToast(msg); } catch (_) {}
+    }
+  }
+
+  function recordError(kind, detail) {
+    const entry = { kind: kind, detail: String(detail || "Unknown error").slice(0, 260), at: new Date().toISOString() };
+    window.__pfRuntimeLog.push(entry);
+    if (window.__pfRuntimeLog.length > 30) window.__pfRuntimeLog.shift();
+  }
+
+  window.addEventListener("error", function (ev) {
+    const msg = (ev && ev.message) || "Unexpected error";
+    // Ignore noisy cross-origin CDN script errors with no detail when offline
+    if (msg === "Script error." && !(ev && ev.filename)) return;
+    recordError("error", msg);
+    notifyStaff("Something hiccupped — please retry or refresh safely.", false);
+  });
+
+  window.addEventListener("unhandledrejection", function (ev) {
+    const reason = (ev && ev.reason && (ev.reason.message || ev.reason)) || "Async request error";
+    recordError("unhandledrejection", reason);
+    notifyStaff("A background action could not finish. Please check your connection.", false);
+  });
+
+  // Safe Storage.prototype.setItem wrapper protecting all existing localStorage.setItem calls
+  try {
+    const origSetItem = Storage.prototype.setItem;
+    window.pfSafeStorageSet = function (key, value) {
+      try {
+        origSetItem.call(localStorage, key, value);
+        return true;
+      } catch (err) {
+        const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+        recordError(isQuota ? "QuotaExceededError" : "storage_error", err && err.message ? err.message : err);
+        if (isQuota) {
+          notifyStaff("Browser storage is almost full (~5 MB limit). Please export a backup in Settings.", true);
+        }
+        return false;
+      }
+    };
+    Storage.prototype.setItem = function (key, value) {
+      try {
+        return origSetItem.call(this, key, value);
+      } catch (err) {
+        const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+        recordError(isQuota ? "QuotaExceededError" : "storage_error", err && err.message ? err.message : err);
+        if (isQuota) {
+          notifyStaff("Browser storage is almost full (~5 MB limit). Please export a backup in Settings.", true);
+          return undefined;
+        }
+        throw err;
+      }
+    };
+  } catch (_) {}
+})();
+</script>
+
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
  <meta name="theme-color" content="#F7F3EB" />
@@ -1095,6 +1172,168 @@
     }
     @keyframes pfPfShock { 0% { opacity: 0.55; transform: scale(0.8); } 100% { opacity: 0; transform: scale(1.38); } }
     @keyframes pfPfUp { to { opacity: 1; transform: translateY(0); } }
+
+
+    /* === PHASE 2: COMPLIANCE, GSTIN & DOCTOR NMC UI (HIG + THEME MATCHED) === */
+    .pf-p2-panel {
+      border-radius: 14px;
+      border: 1px solid rgba(28, 25, 23, 0.14);
+      background: #FFFDFA;
+      color: #1C1917;
+      transition: border-color 180ms ease, background-color 220ms ease;
+    }
+    body.matte-black-theme .pf-p2-panel {
+      border-color: rgba(242, 239, 233, 0.14);
+      background: #1A1A18;
+      color: #F2EFE9;
+    }
+    .pf-p2-toggle {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: transparent;
+      border: 0;
+      color: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .pf-p2-body {
+      padding: 0 14px 14px;
+      border-top: 1px solid rgba(28, 25, 23, 0.08);
+    }
+    body.matte-black-theme .pf-p2-body {
+      border-top-color: rgba(242, 239, 233, 0.10);
+    }
+    .pf-p2-input {
+      width: 100%;
+      min-height: 42px;
+      border-radius: 10px;
+      border: 1px solid rgba(28, 25, 23, 0.18);
+      background: #F7F3EB;
+      color: #1C1917;
+      padding: 0 12px;
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 12.5px;
+      letter-spacing: 0.04em;
+      outline: none;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .pf-p2-input:focus {
+      border-color: #1E4D40;
+      box-shadow: 0 0 0 3px rgba(30, 77, 64, 0.14);
+    }
+    body.matte-black-theme .pf-p2-input {
+      border-color: rgba(242, 239, 233, 0.18);
+      background: #121210;
+      color: #F2EFE9;
+    }
+    body.matte-black-theme .pf-p2-input:focus {
+      border-color: #7CC4A8;
+      box-shadow: 0 0 0 3px rgba(124, 196, 168, 0.18);
+    }
+    .pf-p2-tax-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(28, 25, 23, 0.14);
+      font-size: 11.5px;
+      color: #57534E;
+      font-variant-numeric: tabular-nums;
+    }
+    body.matte-black-theme .pf-p2-tax-grid {
+      border-top-color: rgba(242, 239, 233, 0.14);
+      color: #A8A29E;
+    }
+    .pf-p2-tax-grid strong {
+      color: #1C1917;
+      font-weight: 600;
+      text-align: right;
+    }
+    body.matte-black-theme .pf-p2-tax-grid strong { color: #F2EFE9; }
+    .pf-p2-badge {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(30, 77, 64, 0.09);
+      color: #1E4D40;
+      white-space: nowrap;
+    }
+    body.matte-black-theme .pf-p2-badge {
+      background: rgba(124, 196, 168, 0.14);
+      color: #7CC4A8;
+    }
+    .pf-p2-badge.is-invalid {
+      background: rgba(184, 66, 51, 0.10);
+      color: #B84233;
+    }
+    body.matte-black-theme .pf-p2-badge.is-invalid {
+      background: rgba(229, 115, 104, 0.14);
+      color: #E57368;
+    }
+    .pf-p2-link {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #1E4D40;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 0 4px;
+    }
+    .pf-p2-link:hover { text-decoration: underline; }
+    body.matte-black-theme .pf-p2-link { color: #7CC4A8; }
+    #pfDoctorComplianceBar {
+      margin-top: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    #pfDoctorComplianceBar .pf-doc-reg-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex: 1 1 260px;
+    }
+    #pfDoctorComplianceBar .pf-doc-disclaimer {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #6B655E;
+      flex: 1 1 300px;
+      margin: 0;
+    }
+    body.matte-black-theme #pfDoctorComplianceBar .pf-doc-disclaimer {
+      color: #A8A29E;
+    }
+    #pfPaymentFailedOverlay .pf-pf-support-link {
+      display: inline-block;
+      margin-top: 12px;
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      color: #6B655E;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    body.matte-black-theme #pfPaymentFailedOverlay .pf-pf-support-link {
+      color: #9C968E;
+    }
 
 </style>
  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -4434,6 +4673,16 @@ input[type="date"] {
 
 </head>
 <body class="cream-editorial-theme bg-[#020408] text-slate-100 min-h-screen flex flex-col">
+<noscript>
+  <div style="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:#F7F3EB;color:#1C1917;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+    <div style="max-width:440px;background:#FFFDFA;border:1px solid rgba(28,25,23,0.18);border-radius:18px;padding:28px;text-align:center;">
+      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#1E4D40;font-weight:700;margin-bottom:8px;">PlusFlow Clinic Hub · ZERO—LINE™</div>
+      <h1 style="font-size:22px;margin:0 0 10px;">JavaScript Required</h1>
+      <p style="font-size:14px;line-height:1.55;color:#57534E;margin:0;">Please enable JavaScript in your browser to run the live token queue, EHR workspace, and clinic checkout.</p>
+    </div>
+  </div>
+</noscript>
+
 
  <!-- Top Navigation & SaaS Tenant Bar -->
  <header id="clinicTopHeader" class="sticky top-0 z-30 bg-[#020408] text-slate-100 border-b border-slate-800 no-print">
@@ -5331,6 +5580,26 @@ input[type="date"] {
  </div>
  </div>
 
+ <!-- Phase 2: Optional Clinic GSTIN & Live 18% GST Breakdown -->
+ <div id="pfGstinDisclosureBox" class="pf-p2-panel">
+   <button id="pfGstinToggleBtn" type="button" aria-expanded="false" onclick="togglePfGstinPanel()" class="pf-p2-toggle">
+     <span>Add Clinic GSTIN for Tax Invoice <span style="font-weight:400;opacity:0.65;">(Optional)</span></span>
+     <span id="pfGstinStateBadge" class="pf-p2-badge">18% GST Incl.</span>
+   </button>
+   <div id="pfGstinPanelBody" class="pf-p2-body hidden">
+     <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+       <label for="checkoutClinicGstinInput" style="font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:0.1em;text-transform:uppercase;opacity:0.75;">15-Character GSTIN</label>
+       <span id="pfGstinValidLabel" style="font-size:11px;font-weight:600;color:#6B655E;">Optional</span>
+     </div>
+     <input id="checkoutClinicGstinInput" type="text" maxlength="15" autocomplete="off" placeholder="e.g. 29ABCDE1234F1Z5" oninput="updatePfGstinBreakdown()" class="pf-p2-input" />
+     <div class="pf-p2-tax-grid">
+       <span>Taxable Value</span><strong id="pfTaxBaseVal">₹4,236.44</strong>
+       <span>CGST (9%) + SGST (9%)</span><strong id="pfTaxGstVal">₹762.56</strong>
+       <span>Total Payable (Incl. GST)</span><strong id="pfTaxTotalVal">₹4,999.00</strong>
+     </div>
+   </div>
+ </div>
+
  <!-- AutoPay Mandate -->
  <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer">
  <input id="checkoutAutoPayCheckbox" type="checkbox" checked class="mt-0.5 rounded border-slate-600 accent-teal-500 w-4 h-4 shrink-0" />
@@ -5344,6 +5613,14 @@ input[type="date"] {
  <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-400">
  <span><strong class="text-slate-200">7-Day Refund Policy:</strong> refunds are issued only after manual admin review &amp; approval.</span>
  <button id="checkoutRefundPolicyBtn" type="button" onclick="openLegalModal('refund')" class="text-teal-400 hover:underline font-semibold shrink-0 py-1">View Policy</button>
+ </div>
+ <!-- Phase 2: Billing Support Contact Row -->
+ <div id="pfCheckoutSupportRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 0;">
+   <span style="font-size:11px;color:#6B655E;">Need invoice or payment help?</span>
+   <div style="display:flex;align-items:center;gap:14px;">
+     <a id="pfSupportEmailLink" href="mailto:support@plusflow.in" class="pf-p2-link">Email Support</a>
+     <a id="pfSupportWaLink" href="https://wa.me/919000000000?text=Hi%20PlusFlow%20Billing%20Support" target="_blank" rel="noopener" class="pf-p2-link">WhatsApp Desk</a>
+   </div>
  </div>
  </div>
 
@@ -6167,6 +6444,15 @@ input[type="date"] {
          <span>Complete Consultation</span>
        </button>
      </div>
+   <!-- Phase 2: Doctor MCI/NMC Registration No. & Clinical Decision Support Disclaimer -->
+   <div id="pfDoctorComplianceBar" class="pf-p2-panel">
+     <div class="pf-doc-reg-wrap">
+       <label for="pfDoctorRegNoInput" style="font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:0.12em;text-transform:uppercase;opacity:0.75;white-space:nowrap;">MCI / NMC Reg No.</label>
+       <input id="pfDoctorRegNoInput" type="text" maxlength="32" placeholder="e.g. KMC-123456" oninput="savePfDoctorRegNo(this.value)" class="pf-p2-input" style="max-width:210px;min-height:40px;" />
+       <span id="pfDoctorRegSavedBadge" class="pf-p2-badge">Auto-Prints on Rx</span>
+     </div>
+     <p class="pf-doc-disclaimer"><strong>Clinical Disclaimer:</strong> PlusFlow assists documentation and allergy checks. Final diagnosis, dosage, and prescribing authority rest solely with the licensed physician.</p>
+   </div>
    </div>
 
  </div>
@@ -12312,6 +12598,7 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
       if (el) el.classList.toggle("hidden", v !== view);
       if (btn) btn.classList.toggle("active", v === view);
     });
+    if (view === "inventory" && typeof renderPharmacyInventory === "function") renderPharmacyInventory();
     if (view === "addons") renderClinicAddonsMarketplace();
   }
 
@@ -17201,33 +17488,122 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
   const RIGHT_TIP = { c: 2, r: 9 };
   const RAMP = " .,:;-=+*#%@";
 
-  function parseHand(rawLines) {
+  function hash2(r, c) {
+    const s = Math.sin(r * 12.9898 + c * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function parseHand(rawLines, extendSide, tipCoord) {
     const rows = rawLines.length;
     const cols = rawLines[0].length;
     const cells = [];
+
+    // 1. Original high-detail hand cells (100% preserved)
     for (let r = 0; r < rows; r++) {
       const line = rawLines[r];
       for (let c = 0; c < cols; c++) {
         const ch = line[c];
         const idx = RAMP.indexOf(ch);
         if (idx <= 0) continue;
-        const seed = Math.sin(r * 12.9898 + c * 78.233) * 43758.5453;
-        const frac = seed - Math.floor(seed);
+        const frac = hash2(r, c);
         const angle = frac * Math.PI * 2;
+        const distFromTip = Math.hypot(c - tipCoord.c, r - tipCoord.r);
         cells.push({
           r, c, idx,
           val: idx / (RAMP.length - 1),
-          dx: Math.cos(angle) * (20 + frac * 54),
-          dy: Math.sin(angle) * (16 + frac * 38) - 18,
+          distFromTip,
+          dx: Math.cos(angle) * (18 + frac * 42),
+          dy: Math.sin(angle) * (14 + frac * 30) - 10,
           phase: frac * 6.283
         });
       }
     }
-    return { rows, cols, cells };
+
+    // 2. Seamless anatomical forearm extension anchored from the exact wrist edge profile
+    const EXT_LEN = 76;
+    const extCells = [];
+    let rMin = rows, rMax = 0;
+    const edgeProfile = new Array(rows).fill(0);
+    for (let r = 0; r < rows; r++) {
+      let sum = 0, cnt = 0;
+      for (let k = 0; k < 3; k++) {
+        const cc = extendSide === 'left' ? k : cols - 1 - k;
+        const idx = RAMP.indexOf(rawLines[r][cc]);
+        if (idx > 0) { sum += idx; cnt++; }
+      }
+      const avg = cnt > 0 ? sum / 3 : 0;
+      edgeProfile[r] = avg;
+      if (avg > 0.3) {
+        if (r < rMin) rMin = r;
+        if (r > rMax) rMax = r;
+      }
+    }
+
+    const wristCenter = (rMin + rMax) * 0.5;
+    const wristHalfH = Math.max(4.5, (rMax - rMin) * 0.5);
+
+    for (let d = 1; d <= EXT_LEN; d++) {
+      const t = d / EXT_LEN;
+      const c = extendSide === 'left' ? -d : (cols - 1 + d);
+      const belly = Math.sin(Math.min(1, t * 0.9) * Math.PI) * 1.05 + t * 2.4;
+      const halfH = wristHalfH + belly;
+      const curveY = extendSide === 'left'
+        ? -Math.pow(t, 1.7) * 1.9
+        :  Math.pow(t, 1.7) * 1.6;
+
+      const centerY = wristCenter + curveY;
+      const minR = Math.floor(centerY - halfH - 2);
+      const maxR = Math.ceil(centerY + halfH + 2);
+
+      for (let r = minR; r <= maxR; r++) {
+        const relY = (r - centerY) / halfH;
+        if (Math.abs(relY) > 1.05) continue;
+
+        const cyl = Math.max(0, 1 - relY * relY);
+        const topLight = relY < 0.1 ? (1 - (relY + 1) * 0.35) : 0.62;
+        const grain = hash2(r + 17, c + 31);
+        const microRib = Math.sin(d * 0.28 + relY * 2.2) * 0.08;
+        let shade = (Math.pow(cyl, 0.55) * 5.6 * topLight) + microRib * 3.2 + (grain - 0.5) * 1.9;
+
+        if (d <= 14) {
+          const blend = d / 14;
+          const origR = Math.max(0, Math.min(rows - 1, r));
+          const origVal = edgeProfile[origR];
+          shade = origVal * (1 - blend) + shade * blend;
+        }
+
+        const idx = Math.round(shade);
+        if (idx <= 0) continue;
+        const clampedIdx = Math.max(1, Math.min(RAMP.length - 1, idx));
+
+        const frac = hash2(r * 2 + 7, c * 3 + 5);
+        const angle = frac * Math.PI * 2;
+        const distFromTip = Math.hypot(c - tipCoord.c, r - tipCoord.r);
+        extCells.push({
+          r, c, idx: clampedIdx,
+          val: clampedIdx / (RAMP.length - 1),
+          distFromTip,
+          dx: Math.cos(angle) * (14 + frac * 34),
+          dy: Math.sin(angle) * (10 + frac * 24) - 6,
+          phase: frac * 6.283
+        });
+      }
+    }
+
+    return { rows, cols, cells, extCells };
   }
 
-  const leftHand = parseHand(LEFT_HAND_RAW);
-  const rightHand = parseHand(RIGHT_HAND_RAW);
+  const leftHand = parseHand(LEFT_HAND_RAW, 'left', LEFT_TIP);
+  const rightHand = parseHand(RIGHT_HAND_RAW, 'right', RIGHT_TIP);
 
   const canvas = document.getElementById('pfMichelangeloAsciiCanvas');
   const runway = document.getElementById('pfAsciiHeroRunway');
@@ -17283,9 +17659,6 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
   window.addEventListener('resize', resize);
   resize();
 
-  function easeInOutQuad(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
-  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-
   function drawFrame(now) {
     // Skip heavy drawing when storefront gate is hidden (after unlock)
     if (gate && gate.classList.contains('hidden')) {
@@ -17294,7 +17667,7 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
     }
 
     if (autoDemoActive) {
-      const elapsed = (now - autoDemoStart) / 7200;
+      const elapsed = (now - autoDemoStart) / 7800;
       if (elapsed >= 1) {
         autoDemoActive = false;
         targetProgress = computeScrollProgress();
@@ -17307,25 +17680,26 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
     smoothProgress += (targetProgress - smoothProgress) * 0.085;
     const p = Math.max(0, Math.min(1, smoothProgress));
 
-    // Phases:
-    // 0.00 -> 0.65 : Michelangelo ASCII hands slowly glide inward & align fingertips
-    // 0.65 -> 0.80 : Fingertip contact spark + concentric ASCII ripple across the architectural circle
-    // 0.80 -> 1.00 : Ethereal ASCII scatter dissolve into the storefront below
-    const approachT = easeInOutQuad(Math.min(1, p / 0.65));
-    const touchT = p >= 0.62 ? Math.min(1, (p - 0.62) / 0.24) : 0;
-    const dissolveT = p >= 0.78 ? easeOutCubic(Math.min(1, (p - 0.78) / 0.22)) : 0;
+    // Silky 4-phase extended-arm choreography:
+    // 0.00 -> 0.56 : Extended anatomical arms glide inward & rotate naturally into alignment
+    // 0.54 -> 0.74 : Soft radial glow halo + concentric ASCII pulse ripples at fingertip contact
+    // 0.70 -> 0.94 : Fingertip-outward radial wave dissolve (smoothstep, no abrupt blank flash)
+    const approachT = easeInOutCubic(smoothstep(0.0, 0.56, p));
+    const touchGlowT = smoothstep(0.54, 0.64, p) * (1 - smoothstep(0.76, 0.90, p));
+    const rippleT = p >= 0.55 ? Math.min(1, (p - 0.55) / 0.30) : 0;
+    const waveDissolveBase = smoothstep(0.70, 0.94, p);
 
     // Update subtle telemetry HUD
     if (progressFill) progressFill.style.width = Math.round(p * 100) + '%';
     const gapPct = Math.max(0, Math.round((1 - approachT) * 100));
     if (ecgBridge) {
-      if (p >= 0.62 && dissolveT < 0.85) ecgBridge.classList.add('is-connected');
+      if (p >= 0.54 && waveDissolveBase < 0.85) ecgBridge.classList.add('is-connected');
       else ecgBridge.classList.remove('is-connected');
     }
-    if (dissolveT > 0.35) {
+    if (waveDissolveBase > 0.35) {
       if (statusPill) { statusPill.textContent = 'SESSION READY'; statusPill.classList.add('connected'); }
       if (phaseHint) phaseHint.textContent = 'Entering ZERO—LINE™ ecosystem...';
-    } else if (p >= 0.63) {
+    } else if (p >= 0.54) {
       if (statusPill) { statusPill.textContent = 'CONNECTED · ZERO WAIT'; statusPill.classList.add('connected'); }
       if (phaseHint) phaseHint.textContent = '✦ Fingertips connected · Keep scrolling';
     } else {
@@ -17333,14 +17707,14 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
       if (phaseHint) phaseHint.textContent = `↓ Scroll slowly · Gap ${gapPct}%`;
     }
 
-    // Gently fade hero copy & HUD during final dissolve
+    // Smoothly fade hero copy & HUD during radial wave dissolve
     if (copyEl) {
-      const copyFade = Math.max(0, 1 - dissolveT * 1.15);
+      const copyFade = Math.max(0, 1 - smoothstep(0.72, 0.92, p));
       copyEl.style.opacity = String(copyFade);
-      copyEl.style.transform = `translateY(${-dissolveT * 24}px)`;
+      copyEl.style.transform = `translateY(${-waveDissolveBase * 22}px)`;
     }
     if (hudBar) {
-      hudBar.style.opacity = String(Math.max(0, 1 - dissolveT * 1.1));
+      hudBar.style.opacity = String(Math.max(0, 1 - smoothstep(0.74, 0.94, p)));
     }
 
     const rect = sticky.getBoundingClientRect();
@@ -17362,120 +17736,146 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
     const ringColor = isDark ? 'rgba(242, 239, 233, 0.22)' : 'rgba(28, 25, 23, 0.16)';
     const waveColor = isDark ? 'rgba(124, 196, 168, 0.22)' : 'rgba(30, 77, 64, 0.18)';
 
-    // Contact center sits gracefully in the middle-lower stage below the headline
     const centerX = W * 0.5;
     const contactY = H * 0.58;
+    const tSec = now * 0.002;
 
-    // 1. Giant Architectural Thin Circle (directly inspired by reference image)
+    // 1. Giant Architectural Thin Circle
     const baseRadius = Math.min(W * 0.36, H * 0.44);
-    const circleRadius = baseRadius * (1.03 - approachT * 0.04 + dissolveT * 0.08);
+    const circleRadius = baseRadius * (1.03 - approachT * 0.04 + waveDissolveBase * 0.09);
     ctx.save();
     ctx.beginPath();
     ctx.arc(centerX, contactY - H * 0.04, circleRadius, 0, Math.PI * 2);
     ctx.strokeStyle = ringColor;
     ctx.lineWidth = 1;
-    ctx.globalAlpha = Math.max(0, 1 - dissolveT * 1.05);
+    ctx.globalAlpha = Math.max(0, 1 - waveDissolveBase * 0.92);
     ctx.stroke();
 
-    // Subtle inner dashed calibration ticks on the architectural ring
-    if (p > 0.4 && dissolveT < 0.9) {
+    if (p > 0.35 && waveDissolveBase < 0.92) {
       ctx.beginPath();
       ctx.arc(centerX, contactY - H * 0.04, circleRadius * 0.72, 0, Math.PI * 2);
       ctx.setLineDash([2, 8]);
       ctx.strokeStyle = accentColor;
-      ctx.globalAlpha = Math.max(0, (approachT - 0.4) * 0.28 * (1 - dissolveT));
+      ctx.globalAlpha = Math.max(0, (approachT - 0.35) * 0.32 * (1 - waveDissolveBase));
       ctx.stroke();
       ctx.setLineDash([]);
     }
     ctx.restore();
 
-    // 2. Crisp Michelangelo Left & Right ASCII Hands
+    // 2. Extended Michelangelo Left & Right ASCII Arms with Natural Reaching Angle
     const cellW = Math.max(4.4, Math.min(7.1, (W * 0.92) / (leftHand.cols * 2)));
     const cellH = cellW * 1.38;
 
-    // At 0% scroll: wide separation with Michelangelo's dramatic vertical offset (left slightly higher, right slightly lower)
-    // At 65% scroll: both index fingertips meet pixel-perfect at (centerX, contactY)!
-    const maxHalfGap = Math.min(W * 0.18, 175);
+    const breatheL = Math.sin(tSec * 1.1) * 2.2 * (1 - waveDissolveBase);
+    const breatheR = Math.sin(tSec * 1.1 + 1.9) * 2.2 * (1 - waveDissolveBase);
+
+    const leftAngle = (-6.8 + approachT * 5.2) * (Math.PI / 180);
+    const rightAngle = (5.8 - approachT * 4.5) * (Math.PI / 180);
+
+    const maxHalfGap = Math.min(W * 0.16, 155);
     const currentHalfGap = (1 - approachT) * maxHalfGap;
-    const verticalOffset = (1 - approachT) * (cellH * 0.95);
+    const vArc = (1 - approachT) * (cellH * 1.15);
 
-    const leftTipTargetX = centerX - currentHalfGap - cellW * 0.25;
-    const leftTipTargetY = contactY - verticalOffset;
-    const rightTipTargetX = centerX + currentHalfGap + cellW * 0.25;
-    const rightTipTargetY = contactY + verticalOffset;
-
-    const leftOriginX = leftTipTargetX - LEFT_TIP.c * cellW;
-    const leftOriginY = leftTipTargetY - LEFT_TIP.r * cellH;
-    const rightOriginX = rightTipTargetX - RIGHT_TIP.c * cellW;
-    const rightOriginY = rightTipTargetY - RIGHT_TIP.r * cellH;
+    const leftTipTargetX = centerX - currentHalfGap - cellW * 0.15;
+    const leftTipTargetY = contactY - vArc + breatheL;
+    const rightTipTargetX = centerX + currentHalfGap + cellW * 0.15;
+    const rightTipTargetY = contactY + vArc * 0.85 + breatheR;
 
     ctx.font = `600 ${Math.max(8, Math.round(cellH * 0.92))}px "IBM Plex Mono", ui-monospace, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const tSec = now * 0.002;
+    function renderHand(hand, tipCoord, targetX, targetY, angleRad) {
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
 
-    function renderHand(hand, ox, oy, tipCoord) {
-      const cells = hand.cells;
-      for (let i = 0; i < cells.length; i++) {
-        const cell = cells[i];
-        const shimmer = Math.sin(tSec + cell.phase) > 0.91 ? -1 : 0;
-        const cIdx = Math.max(1, Math.min(RAMP.length - 1, cell.idx + shimmer));
-        const ch = RAMP[cIdx];
+      const drawList = (arr) => {
+        for (let i = 0; i < arr.length; i++) {
+          const cell = arr[i];
+          const lx = (cell.c - tipCoord.c) * cellW;
+          const ly = (cell.r - tipCoord.r) * cellH;
+          const rx = lx * cosA - ly * sinA;
+          const ry = lx * sinA + ly * cosA;
 
-        const x = ox + cell.c * cellW + (dissolveT * cell.dx);
-        const y = oy + cell.r * cellH + (dissolveT * cell.dy);
-        if (x < -12 || x > W + 12 || y < -12 || y > H + 12) continue;
+          const distNorm = Math.min(1, cell.distFromTip / 115);
+          const localDissolve = smoothstep(0.68 + distNorm * 0.16, 0.84 + distNorm * 0.15, p);
+          const drift = localDissolve * localDissolve;
 
-        const alpha = Math.max(0, (0.28 + cell.val * 0.72) * (1 - dissolveT));
-        if (alpha <= 0.02) continue;
+          const x = targetX + rx + drift * cell.dx;
+          const y = targetY + ry + drift * cell.dy;
+          if (x < -14 || x > W + 14 || y < -14 || y > H + 14) continue;
 
-        const distTip = Math.hypot(cell.c - tipCoord.c, cell.r - tipCoord.r);
-        if (distTip <= 9 && approachT > 0.45) {
-          ctx.fillStyle = accentColor;
-        } else {
-          ctx.fillStyle = inkColor;
+          const shimmer = Math.sin(tSec + cell.phase) > 0.91 ? -1 : 0;
+          const cIdx = Math.max(1, Math.min(RAMP.length - 1, cell.idx + shimmer));
+
+          const edgeFade = Math.min(1, Math.min(x + 12, W - x + 12) / 22);
+          const alpha = Math.max(0, (0.28 + cell.val * 0.72) * (1 - localDissolve) * Math.max(0.25, edgeFade));
+          if (alpha <= 0.02) continue;
+
+          const energyWave = touchGlowT > 0.05 && cell.distFromTip <= 12 + touchGlowT * 18;
+          if ((cell.distFromTip <= 8 && approachT > 0.50) || energyWave) {
+            ctx.fillStyle = accentColor;
+          } else {
+            ctx.fillStyle = inkColor;
+          }
+          ctx.globalAlpha = alpha;
+          ctx.fillText(RAMP[cIdx], x, y);
         }
-        ctx.globalAlpha = alpha;
-        ctx.fillText(ch, x, y);
-      }
+      };
+
+      drawList(hand.extCells);
+      drawList(hand.cells);
     }
 
-    renderHand(leftHand, leftOriginX, leftOriginY, LEFT_TIP);
-    renderHand(rightHand, rightOriginX, rightOriginY, RIGHT_TIP);
+    renderHand(leftHand, LEFT_TIP, leftTipTargetX, leftTipTargetY, leftAngle);
+    renderHand(rightHand, RIGHT_TIP, rightTipTargetX, rightTipTargetY, rightAngle);
 
-    // 3. Fingertip Contact Spark & Dual Expanding ASCII Ripples
-    if (touchT > 0 && dissolveT < 0.96) {
-      const pulseAlpha = Math.sin(touchT * Math.PI) * (1 - dissolveT);
-      const r1 = 12 + touchT * Math.min(W * 0.16, 130);
-      const r2 = 6 + Math.max(0, touchT - 0.14) * Math.min(W * 0.11, 88);
+    // 3. Soft Radial Contact Glow Halo & Dual Expanding ASCII Ripples
+    if (touchGlowT > 0.01) {
+      const glowR = 52 + touchGlowT * 68;
+      const grad = ctx.createRadialGradient(centerX, contactY, 2, centerX, contactY, glowR);
+      grad.addColorStop(0, isDark ? 'rgba(124, 196, 168, 0.28)' : 'rgba(30, 77, 64, 0.24)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.save();
+      ctx.globalAlpha = touchGlowT;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(centerX, contactY, glowR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (rippleT > 0 && waveDissolveBase < 0.96) {
+      const pulseAlpha = Math.sin(rippleT * Math.PI) * (1 - waveDissolveBase * 0.7);
+      const r1 = 10 + easeInOutCubic(rippleT) * Math.min(W * 0.17, 145);
+      const r2 = 6 + Math.max(0, rippleT - 0.16) * Math.min(W * 0.12, 95);
       const glyphs = ['+', '·', '◦', '*', '·', '+'];
 
       ctx.fillStyle = accentColor;
-      ctx.globalAlpha = Math.max(0, pulseAlpha * 0.95);
-      for (let i = 0; i < 22; i++) {
-        const ang = (i / 22) * Math.PI * 2 + touchT * 0.5;
+      ctx.globalAlpha = Math.max(0, pulseAlpha * 0.92);
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2 + rippleT * 0.45;
         ctx.fillText(glyphs[i % glyphs.length], centerX + Math.cos(ang) * r1, contactY + Math.sin(ang) * r1);
       }
-      if (touchT > 0.14) {
+      if (rippleT > 0.16) {
         ctx.globalAlpha = Math.max(0, pulseAlpha * 0.55);
-        for (let i = 0; i < 14; i++) {
-          const ang = (i / 14) * Math.PI * 2 - touchT * 0.4;
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2 - rippleT * 0.35;
           ctx.fillText('·', centerX + Math.cos(ang) * r2, contactY + Math.sin(ang) * r2);
         }
       }
-      if (touchT < 0.75) {
-        ctx.globalAlpha = Math.max(0, (1 - touchT / 0.75) * 0.98);
+      if (rippleT < 0.78) {
+        ctx.globalAlpha = Math.max(0, (1 - rippleT / 0.78) * 0.98);
         ctx.fillText('✦', centerX, contactY);
       }
     }
 
-    // 4. Subtle Ambient Clinical Pulse Wave at Bottom-Right (echoes reference waveform)
-    if (W > 760 && dissolveT < 0.85) {
+    // 4. Subtle Ambient Clinical Pulse Wave at Bottom-Right (preserved)
+    if (W > 760 && waveDissolveBase < 0.85) {
       ctx.save();
       ctx.strokeStyle = waveColor;
       ctx.lineWidth = 1.2;
-      ctx.globalAlpha = Math.max(0, (1 - dissolveT) * 0.75);
+      ctx.globalAlpha = Math.max(0, (1 - waveDissolveBase) * 0.75);
       const wx0 = W * 0.74;
       const wx1 = W * 0.96;
       const wyBase = H * 0.84;
@@ -17783,6 +18183,7 @@ function requestPlatinumProposal() {
     <h2 id="pfPfTitle" class="pf-pf-title pf-pf-stagger" style="--st:540ms;">Payment Unable to Transfer</h2>
     <p id="pfPfMsg" class="pf-pf-msg pf-pf-stagger" style="--st:620ms;">No amount was charged. Please try again.</p>
     <button id="pfPfRetryBtn" type="button" onclick="closePaymentFailedOverlay()" class="pf-pf-btn pf-pf-stagger" style="--st:700ms;">Try Again</button>
+    <a id="pfFailSupportLink" href="mailto:support@plusflow.in" class="pf-pf-support-link">Need help? Contact Billing Support</a>
   </div>
 </div>
 
@@ -17965,6 +18366,161 @@ function requestPlatinumProposal() {
       if (ov && ov.classList.contains('is-open')) window.closePaymentFailedOverlay();
     }
   });
+})();
+</script>
+
+<script>
+(function () {
+  const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+  const DOC_REG_KEY = 'pf_doctor_nmc_reg_v1';
+  const CLINIC_GSTIN_KEY = 'pf_clinic_gstin_v1';
+
+  window.togglePfGstinPanel = function () {
+    const body = document.getElementById('pfGstinPanelBody');
+    const btn = document.getElementById('pfGstinToggleBtn');
+    if (!body || !btn) return;
+    const isHidden = body.classList.contains('hidden');
+    body.classList.toggle('hidden', !isHidden);
+    btn.setAttribute('aria-expanded', String(isHidden));
+    if (isHidden) {
+      updatePfGstinBreakdown();
+      const inp = document.getElementById('checkoutClinicGstinInput');
+      if (inp) setTimeout(() => inp.focus(), 40);
+    }
+  };
+
+  window.updatePfGstinBreakdown = function () {
+    const cur = (typeof state !== 'undefined' && state.saasConfig && state.saasConfig.currency) || '₹';
+    const rawAmt = (typeof selectedCheckoutPlan !== 'undefined' && selectedCheckoutPlan && Number(selectedCheckoutPlan.amount)) || 4999;
+    const taxable = rawAmt / 1.18;
+    const gst = rawAmt - taxable;
+
+    const baseEl = document.getElementById('pfTaxBaseVal');
+    const gstEl = document.getElementById('pfTaxGstVal');
+    const totEl = document.getElementById('pfTaxTotalVal');
+    if (baseEl) baseEl.textContent = cur + taxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (gstEl) gstEl.textContent = cur + gst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (totEl) totEl.textContent = cur + rawAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const inp = document.getElementById('checkoutClinicGstinInput');
+    const lbl = document.getElementById('pfGstinValidLabel');
+    const badge = document.getElementById('pfGstinStateBadge');
+    if (!inp || !lbl) return;
+
+    const val = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (inp.value !== val) inp.value = val;
+    if (typeof pfSafeStorageSet === 'function') pfSafeStorageSet(CLINIC_GSTIN_KEY, val);
+    else { try { localStorage.setItem(CLINIC_GSTIN_KEY, val); } catch (_) {} }
+
+    if (!val) {
+      lbl.textContent = 'Optional';
+      lbl.style.color = '#6B655E';
+      if (badge) { badge.textContent = '18% GST Incl.'; badge.classList.remove('is-invalid'); }
+    } else if (GSTIN_RE.test(val)) {
+      lbl.textContent = '✓ Valid GSTIN';
+      lbl.style.color = '#1E4D40';
+      if (badge) { badge.textContent = 'GSTIN Added'; badge.classList.remove('is-invalid'); }
+    } else {
+      lbl.textContent = 'Needs 15 valid chars';
+      lbl.style.color = '#B84233';
+      if (badge) { badge.textContent = 'Check GSTIN'; badge.classList.add('is-invalid'); }
+    }
+  };
+
+  window.savePfDoctorRegNo = function (val) {
+    const clean = String(val || '').trim().slice(0, 32);
+    if (typeof pfSafeStorageSet === 'function') pfSafeStorageSet(DOC_REG_KEY, clean);
+    else { try { localStorage.setItem(DOC_REG_KEY, clean); } catch (_) {} }
+    if (typeof state !== 'undefined' && state.saasConfig) {
+      state.saasConfig.doctorRegNo = clean;
+    }
+    const badge = document.getElementById('pfDoctorRegSavedBadge');
+    if (badge) {
+      badge.textContent = clean ? 'Saved: ' + clean : 'Auto-Prints on Rx';
+    }
+  };
+
+  // Keep GST breakdown synced whenever checkout modal opens for any plan
+  if (typeof window.openOnlineCheckoutModal === 'function' && !window.openOnlineCheckoutModal.__pfGstHooked) {
+    const __origOpenCheckout = window.openOnlineCheckoutModal;
+    const __wrappedOpenCheckout = function () {
+      const res = __origOpenCheckout.apply(this, arguments);
+      try { window.updatePfGstinBreakdown(); } catch (_) {}
+      return res;
+    };
+    __wrappedOpenCheckout.__pfGstHooked = true;
+    window.openOnlineCheckoutModal = __wrappedOpenCheckout;
+  }
+
+  // Restore saved GSTIN, Doctor NMC Reg No., and wire support contact config on load
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      const savedReg = localStorage.getItem(DOC_REG_KEY) || '';
+      const regInp = document.getElementById('pfDoctorRegNoInput');
+      if (regInp && savedReg) {
+        regInp.value = savedReg;
+        window.savePfDoctorRegNo(savedReg);
+      }
+      const savedGstin = localStorage.getItem(CLINIC_GSTIN_KEY) || '';
+      const gstInp = document.getElementById('checkoutClinicGstinInput');
+      if (gstInp && savedGstin) gstInp.value = savedGstin;
+      window.updatePfGstinBreakdown();
+
+      if (typeof state !== 'undefined' && state.saasConfig) {
+        if (!state.saasConfig.supportEmail) state.saasConfig.supportEmail = 'support@plusflow.in';
+        if (!state.saasConfig.whatsappPhone) state.saasConfig.whatsappPhone = '919000000000';
+        const mailEl = document.getElementById('pfSupportEmailLink');
+        const waEl = document.getElementById('pfSupportWaLink');
+        const failMailEl = document.getElementById('pfFailSupportLink');
+        if (mailEl) mailEl.href = 'mailto:' + state.saasConfig.supportEmail;
+        if (failMailEl) failMailEl.href = 'mailto:' + state.saasConfig.supportEmail;
+        if (waEl) waEl.href = 'https://wa.me/' + state.saasConfig.whatsappPhone.replace(/[^0-9]/g, '') + '?text=Hi%20PlusFlow%20Billing%20Support';
+      }
+    } catch (_) {}
+  });
+
+  // Enhance verified receipt download with GSTIN, 18% GST tax split, and support email
+  const origDownload = window.downloadVerifiedLicenseReceipt;
+  if (typeof origDownload === 'function') {
+    window.downloadVerifiedLicenseReceipt = function () {
+      const rawAmt = Number((document.getElementById('pfPsAmount') && document.getElementById('pfPsAmount').textContent.replace(/[^0-9.]/g, '')) || 4999);
+      const gstin = ((document.getElementById('checkoutClinicGstinInput') || {}).value || localStorage.getItem(CLINIC_GSTIN_KEY) || 'Not Provided').trim() || 'Not Provided';
+      const taxable = (rawAmt / 1.18).toFixed(2);
+      const halfGst = ((rawAmt - rawAmt / 1.18) / 2).toFixed(2);
+      const plan = (document.getElementById('pfPsPlanName') || {}).textContent || 'Gold Plan';
+      const ref = (document.getElementById('pfPsRef') || {}).textContent || 'PF-VERIFIED';
+      const supportEmail = (typeof state !== 'undefined' && state.saasConfig && state.saasConfig.supportEmail) || 'support@plusflow.in';
+
+      const text = [
+        'PLUSFLOW CLINIC HUB · ZERO—LINE™',
+        'TAX INVOICE / VERIFIED PAYMENT RECEIPT',
+        '----------------------------------------',
+        'Plan:           ' + plan,
+        'Receipt Ref:    ' + ref,
+        'Clinic GSTIN:   ' + gstin,
+        'Taxable Value:  ₹' + Number(taxable).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
+        'CGST (9%):      ₹' + Number(halfGst).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
+        'SGST (9%):      ₹' + Number(halfGst).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
+        'Total Paid:     ₹' + rawAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 }),
+        'Issued On:      ' + new Date().toLocaleString(),
+        'Status:         VERIFIED & ACTIVE',
+        'Support:        ' + supportEmail,
+        '----------------------------------------',
+        'Note: Software subscription receipt. Retain for clinic accounting.'
+      ].join('\n');
+
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'PlusFlow-Tax-Receipt-' + ref.replace(/[^A-Z0-9-]/gi, '') + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (typeof showToast === 'function') showToast('✓ GST tax receipt downloaded.');
+    };
+  }
 })();
 </script>
 </body>
