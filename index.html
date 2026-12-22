@@ -10334,6 +10334,35 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
       `;
     }
 
+  function skipQueueToken(tokenStr) {
+      const item = state.queue.find((q) => q.token === tokenStr);
+      if (!item || item.status !== "WAITING") return;
+      item.priority = false;
+      state.queue = [...state.queue.filter((q) => q !== item), item];
+      saveState();
+      renderAll();
+      showToast(`Skipped ${item.token}. Moved to the end of the queue.`);
+    }
+
+  let pendingCancelToken = null;
+  function cancelQueueToken(tokenStr) {
+      const item = state.queue.find((q) => q.token === tokenStr);
+      if (!item || item.status !== "WAITING") return;
+      if (pendingCancelToken !== tokenStr) {
+        pendingCancelToken = tokenStr;
+        setTimeout(() => { pendingCancelToken = null; }, 4000);
+        showToast(`Tap Cancel again within 4 seconds to cancel ${item.token}.`);
+        return;
+      }
+      pendingCancelToken = null;
+      item.status = "CANCELLED";
+      item.priority = false;
+      item.cancelledAt = Date.now();
+      saveState();
+      renderAll();
+      showToast(`Cancelled ${item.token}. Its number will not be reused.`);
+    }
+
   function toggleEmergencyPriority(tokenStr) {
       const item = state.queue.find((q) => q.token === tokenStr);
       if (!item || item.status !== "WAITING") return;
@@ -10495,6 +10524,8 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
                 <button type="button" onclick="toggleEmergencyPriority('${item.token}')" class="px-2.5 py-1 ${item.priority ? 'badge-calm-terracotta bg-amber-600 text-white' : 'btn-calm-oat bg-slate-900 text-slate-300 border border-slate-700'} text-[11px] font-semibold">
                   ${item.priority ? 'Priority Active' : 'Mark Priority'}
                 </button>
+                <button type="button" onclick="skipQueueToken(this.dataset.token)" data-token="${escapeHtml(item.token)}" class="px-2.5 py-1 bg-slate-900 text-slate-200 border border-slate-700 text-[11px] font-semibold rounded-md">Skip</button>
+                <button type="button" onclick="cancelQueueToken(this.dataset.token)" data-token="${escapeHtml(item.token)}" class="px-2.5 py-1 bg-rose-950 text-rose-300 border border-rose-800 text-[11px] font-semibold rounded-md">Cancel</button>
               ` : ''}
               <button type="button" onclick="copyPatientTrackerUrl('${item.token}')" class="btn-calm-oat px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 text-[11px] font-medium">
                 Copy Tracker URL
@@ -10865,8 +10896,12 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
         statusBanner = `<div class="p-3.5 rounded-xl bg-emerald-950 border border-emerald-700 text-emerald-300 font-bold text-sm">✓ Consultation Complete • Proceed to Front Desk / Pharmacy Counter</div>`;
       }
 
-      const isVisitDone = item.status === "COMPLETED";
-      const expiryNotice = isVisitDone
+      if (item.status === "CANCELLED") {
+        statusBanner = `<div class="p-3.5 rounded-xl bg-rose-950 border border-rose-800 text-rose-200 font-bold text-sm">This token was cancelled. Please contact the Front Desk.</div>`;
+      }
+
+      const isVisitDone = item.status === "COMPLETED" || item.status === "CANCELLED";
+      const expiryNotice = item.status === "COMPLETED"
         ? `<div class="p-3 rounded-xl bg-slate-950 border border-emerald-700/80 text-emerald-300 text-xs font-semibold">Live Queue Link Auto-Expired: Your consultation &amp; pharmacy handover are complete. Thank you for visiting!</div>`
         : "";
 
@@ -11625,6 +11660,10 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
       const item = state.queue.find((q) => q.token === activeDoctorToken);
       if (!item) {
         showToast("No active patient selected.");
+        return;
+      }
+      if (item.status === "CANCELLED") {
+        showToast(`Token ${item.token} was cancelled.`);
         return;
       }
       if (item.status === "PHARMACY_READY" || item.status === "COMPLETED") {
@@ -16676,7 +16715,7 @@ export function requireRole(allowedRoles: Array<'admin' | 'doctor' | 'receptioni
       const patientsMap = (typeof state !== "undefined" && state.patients && typeof state.patients === "object") ? state.patients : {};
 
       const activeQueue = queueArr
-        .filter((item) => item && item.status !== "COMPLETED")
+        .filter((item) => item && item.status !== "COMPLETED" && item.status !== "CANCELLED")
         .filter((item) => {
           const p = patientsMap[item.cloudId] || {};
           return match(item.token, item.cloudId, item.status, item.complaint, p.name, p.phone);
@@ -18522,6 +18561,11 @@ function requestPlatinumProposal() {
     };
   }
 })();
+</script>
+<script>
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
 </script>
 </body>
 </html>

@@ -27,7 +27,7 @@ jobs:
       - name: Stage public static site files only
         run: |
           mkdir -p _site
-          cp index.html robots.txt .nojekyll _site/
+          cp index.html sw.js robots.txt .nojekyll _site/
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
